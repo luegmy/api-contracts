@@ -9,7 +9,7 @@ info:
     url: https://github.com/luegmy/auth-service
 
 servers:
-  - url: http://localhost:8080
+  - url: https://api.gage.com
     description: Generated server url
 
 tags:
