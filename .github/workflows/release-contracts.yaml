@@ -1,0 +1,73 @@
+
+name: Release API Contracts
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '**/openapi.yaml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-api-contracts
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout API Contracts
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install YAML parser
+        run: pip install PyYAML
+
+      - name: Detect changed contracts
+        id: changes
+        run: |
+          BEFORE="${{ github.event.before }}"
+          SHA="${{ github.sha }}"
+
+          if [[ "$BEFORE" =~ ^0+$ ]]; then
+            git ls-files '*openapi.yaml' > changed.txt
+          else
+            git diff --name-only "$BEFORE" "$SHA" \
+              -- '**/openapi.yaml' > changed.txt
+          fi
+
+          echo "Changed contracts:"
+          cat changed.txt
+
+      - name: Create contract tags
+        run: |
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+
+            service=$(basename "$(dirname "$file")")
+
+            version=$(python -c "
+          import yaml
+          with open('$file', encoding='utf-8') as f:
+              print(yaml.safe_load(f)['info']['version'])
+          ")
+
+            tag="${service}-v${version}"
+
+            if git rev-parse "$tag" >/dev/null 2>&1; then
+              echo "ERROR: Tag $tag already exists."
+              exit 1
+            fi
+
+            git tag -a "$tag" "$GITHUB_SHA" \
+              -m "Release $service contract $version"
+
+            git push origin "$tag"
+
+            echo "Created tag: $tag"
+          done < changed.txt

@@ -2,16 +2,28 @@ name: API Linting
 
 on:
   push:
-    branches: [ main ]
+    branches:
+      - 'feature/**'
+
   pull_request:
-    branches: [ main ]
+    branches:
+      - main
+
+permissions:
+  contents: read
 
 jobs:
   lint:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout del código
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
       - name: Instalar Spectral
         run: npm install -g @stoplight/spectral-cli
