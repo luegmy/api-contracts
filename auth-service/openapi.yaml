@@ -1,39 +1,46 @@
-
 openapi: 3.1.0
 
 info:
   title: Auth Service API
   description: API para autenticación y autorización
   version: 1.0.0
+  contact:
+    name: Equipo de Ingeniería Gage
+    url: https://github.com/luegmy/auth-service
 
 servers:
   - url: http://localhost:8080
     description: Generated server url
 
+tags:
+  - name: Autenticación
+    description: Operaciones relacionadas con la autenticación de usuarios
+
 paths:
   /api/auth/login:
     post:
-      tags:
-        - auth-controller
+      tags: [Autenticación]
+      summary: Iniciar sesión
+      description: Endpoint para iniciar sesión y obtener un token de acceso.
       operationId: login
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AuthRequest'
+              $ref: "#/components/schemas/AuthRequest"
       responses:
-        '200':
+        "200":
           description: Autenticación exitosa
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthResponse'
-        '400':
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
           description: Solicitud inválida
-        '401':
+        "401":
           description: Credenciales incorrectas
-        '500':
+        "500":
           description: Error interno del servidor
 
 components:
