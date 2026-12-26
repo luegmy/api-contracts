@@ -1,73 +1,106 @@
 
-name: Release API Contracts
+  name: Release API Contracts
 
-on:
-  push:
-    branches:
-      - main
-    paths:
-      - '**/openapi.yaml'
+  on:
+    push:
+      branches:
+        - main
+      paths:
+        - '**/openapi.yaml'
 
-permissions:
-  contents: write
+  permissions:
+    contents: write
 
-concurrency:
-  group: release-api-contracts
-  cancel-in-progress: false
+  concurrency:
+    group: release-api-contracts
+    cancel-in-progress: false
 
-jobs:
-  release:
-    runs-on: ubuntu-latest
+  jobs:
+    release:
+      runs-on: ubuntu-latest
 
-    steps:
-      - name: Checkout API Contracts
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      steps:
+        # 1. Descargar el repositorio de contratos
+        - name: Checkout API Contracts
+          uses: actions/checkout@v4
+          with:
+            fetch-depth: 0
 
-      - name: Install YAML parser
-        run: pip install PyYAML
+        # 2. Configurar identidad para crear tags anotados
+        - name: Configure Git identity
+          run: |
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      - name: Detect changed contracts
-        id: changes
-        run: |
-          BEFORE="${{ github.event.before }}"
-          SHA="${{ github.sha }}"
+        # 3. Instalar parser YAML
+        - name: Install YAML parser
+          run: |
+            python -m venv .venv
+            .venv/bin/pip install PyYAML
 
-          if [[ "$BEFORE" =~ ^0+$ ]]; then
-            git ls-files '*openapi.yaml' > changed.txt
-          else
-            git diff --name-only "$BEFORE" "$SHA" \
-              -- '**/openapi.yaml' > changed.txt
-          fi
-
-          echo "Changed contracts:"
-          cat changed.txt
-
-      - name: Create contract tags
-        run: |
-          while IFS= read -r file; do
-            [ -z "$file" ] && continue
-
-            service=$(basename "$(dirname "$file")")
-
-            version=$(python -c "
-          import yaml
-          with open('$file', encoding='utf-8') as f:
-              print(yaml.safe_load(f)['info']['version'])
-          ")
-
-            tag="${service}-v${version}"
-
-            if git rev-parse "$tag" >/dev/null 2>&1; then
-              echo "ERROR: Tag $tag already exists."
-              exit 1
+        # 4. Detectar contratos modificados
+        - name: Detect changed contracts
+          id: changes
+          shell: bash
+          run: |
+            BEFORE="${{ github.event.before }}"
+            SHA="${{ github.sha }}"
+            
+            if [[ "$BEFORE" =~ ^0+$ ]]; then
+              git ls-files '*openapi.yaml' > changed.txt
+            else
+              git diff --name-only "$BEFORE" "$SHA" -- '*.yaml' '*.yml' \
+                | grep -E '(^|/)openapi\.ya?ml$' > changed.txt || true
+            fi
+            
+            echo "Contratos modificados:"
+            cat changed.txt
+            
+            if [ ! -s changed.txt ]; then
+              echo "No se encontraron contratos modificados."
+              exit 0
             fi
 
-            git tag -a "$tag" "$GITHUB_SHA" \
-              -m "Release $service contract $version"
-
-            git push origin "$tag"
-
-            echo "Created tag: $tag"
-          done < changed.txt
+        # 5. Crear tags de los contratos
+        - name: Create contract tags
+          shell: bash
+          run: |
+            while IFS= read -r file; do
+              [ -z "$file" ] && continue
+            
+              if [ ! -f "$file" ]; then
+                echo "ERROR: No existe el contrato: $file"
+                exit 1
+              fi
+            
+              service=$(basename "$(dirname "$file")")
+            
+              version=$(
+                .venv/bin/python -c "
+            import yaml
+            with open('$file', encoding='utf-8') as f:
+                data = yaml.safe_load(f)
+            print(data['info']['version'])
+            "
+              )
+            
+              if [ -z "$version" ]; then
+                echo "ERROR: No se encontró info.version en $file"
+                exit 1
+              fi
+            
+              tag="${service}-v${version}"
+            
+              if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+                echo "ERROR: El tag $tag ya existe."
+                exit 1
+              fi
+            
+              git tag -a "$tag" "$GITHUB_SHA" \
+                -m "Release $service contract $version"
+            
+              git push origin "refs/tags/$tag"
+            
+              echo "Tag creado: $tag"
+            
+            done < changed.txt
